@@ -4,6 +4,10 @@ import time
 import json
 from datetime import datetime
 
+from incident_detector import detect_incidents
+from recovery_detector import detect_recovery
+
+
 # Websites to monitor
 websites = [
     "https://example.com",
@@ -11,7 +15,6 @@ websites = [
     "https://github.com"
 ]
 
-# File where monitoring records will be stored
 HISTORY_FILE = "monitoring_history.json"
 
 
@@ -49,7 +52,6 @@ def check_website(url):
         status = "DOWN"
         status_code = None
 
-    # Create one monitoring record
     record = {
         "website": url,
         "status": status,
@@ -80,8 +82,9 @@ def save_history(record):
 
 def main():
 
-    print("===== OpsPulse Monitoring History =====")
+    print("===== OpsPulse Monitoring System =====")
 
+    # Step 1: Monitor websites
     for website in websites:
 
         record = check_website(website)
@@ -94,5 +97,16 @@ def main():
 
         save_history(record)
 
+    # Step 2: Detect new incidents
+    print("\n===== Checking Incidents =====")
+    detect_incidents()
 
-main()
+    # Step 3: Detect website recoveries
+    print("\n===== Checking Recoveries =====")
+    detect_recovery()
+
+    print("\n===== OpsPulse Monitoring Completed =====")
+
+
+if __name__ == "__main__":
+    main()
