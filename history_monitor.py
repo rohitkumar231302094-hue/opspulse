@@ -1,7 +1,7 @@
 
 import httpx
 import time
-import json
+from database import save_monitoring_record
 from datetime import datetime
 
 from incident_detector import detect_incidents
@@ -15,7 +15,7 @@ websites = [
     "https://github.com"
 ]
 
-HISTORY_FILE = "monitoring_history.json"
+
 
 
 def check_website(url):
@@ -63,21 +63,7 @@ def check_website(url):
     return record
 
 
-def save_history(record):
 
-    try:
-        with open(HISTORY_FILE, "r") as file:
-            history = json.load(file)
-
-    except FileNotFoundError:
-        history = []
-
-    history.append(record)
-
-    with open(HISTORY_FILE, "w") as file:
-        json.dump(history, file, indent=4)
-
-    print("Monitoring record saved successfully!")
 
 
 def main():
@@ -95,7 +81,7 @@ def main():
         print("Response Time:", record["response_time_ms"], "ms")
         print("Timestamp:", record["timestamp"])
 
-        save_history(record)
+        save_monitoring_record(record)
 
     # Step 2: Detect new incidents
     print("\n===== Checking Incidents =====")

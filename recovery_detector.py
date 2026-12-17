@@ -1,63 +1,74 @@
 
-import json
+from database import get_connection
 from email_alert import send_alert
-
-HISTORY_FILE = "monitoring_history.json"
-INCIDENT_FILE = "incident_history.json"
 
 
 def detect_recovery():
 
-    # Read monitoring history
-    with open(HISTORY_FILE, "r") as file:
-        history = json.load(file)
+    connection = get_connection()
+    cursor = connection.cursor()
 
-    # Read incident history
-    with open(INCIDENT_FILE, "r") as file:
-        incidents = json.load(file)
+    # Find all incidents that are not yet recovered
+    cursor.execute("""
+        SELECT *
+        FROM incidents
+        WHERE recovered = 0
+    """)
 
-    # Find the latest status of every website
-    latest_status = {}
-
-    for record in history:
-        latest_status[record["website"]] = record
+    incidents = cursor.fetchall()
 
     recovered_count = 0
 
-    # Check whether an incident has recovered
     for incident in incidents:
 
         website = incident["website"]
 
-        if not incident.get("recovered", False):
+        # Get the latest monitoring record for this website
+        cursor.execute("""
+            SELECT *
+            FROM monitoring_history
+            WHERE website = ?
+            ORDER BY id DESC
+            LIMIT 1
+        """, (website,))
 
-            latest_record = latest_status.get(website)
+        latest_record = cursor.fetchone()
 
-            if latest_record and latest_record["status"] == "UP":
+        # Check whether the website is UP
+        if latest_record and latest_record["status"] == "UP":
 
-                incident["recovered"] = True
-                incident["recovered_at"] = latest_record["timestamp"]
+            recovery_time = latest_record["timestamp"]
 
-                # Send recovery email
-                send_alert(
-                    "OpsPulse: Website RECOVERED",
-                    f"""
+            # Update incident in SQLite
+            cursor.execute("""
+                UPDATE incidents
+                SET recovered = 1,
+                    recovered_at = ?
+                WHERE incident_id = ?
+            """, (
+                recovery_time,
+                incident["incident_id"]
+            ))
+
+            # Send recovery email
+            send_alert(
+                "OpsPulse: Website RECOVERED",
+                f"""
 Good news! Your website has recovered.
 
 Website: {website}
-Previous Status: DOWN
+Previous Status: {incident['status']}
 Current Status: UP
-Recovery Time: {latest_record['timestamp']}
+Recovery Time: {recovery_time}
 
 OpsPulse monitoring system.
 """
-                )
+            )
 
-                recovered_count += 1
+            recovered_count += 1
 
-    # Save updated incident history
-    with open(INCIDENT_FILE, "w") as file:
-        json.dump(incidents, file, indent=4)
+    connection.commit()
+    connection.close()
 
     print("===== OpsPulse Recovery Report =====")
 

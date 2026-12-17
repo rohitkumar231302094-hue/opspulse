@@ -6,3 +6,11 @@ __pycache__/
 .pytest_cache/
 monitoring_history.json
 incident_history.json
+# Local databases
+*.db
+
+# Backup files
+*_backup.json
+
+# Temporary testing
+test_incident_lifecycle.py

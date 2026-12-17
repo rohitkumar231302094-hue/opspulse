@@ -1,12 +1,21 @@
 
-import json
-
-HISTORY_FILE = "monitoring_history.json"
+from database import get_connection
 
 
 def generate_report():
-    with open(HISTORY_FILE, "r") as file:
-        history = json.load(file)
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    # Read monitoring records from SQLite
+    cursor.execute("""
+        SELECT status
+        FROM monitoring_history
+    """)
+
+    history = cursor.fetchall()
+
+    connection.close()
 
     total_checks = len(history)
 
@@ -14,6 +23,7 @@ def generate_report():
     failed_checks = 0
 
     for record in history:
+
         if record["status"] == "UP":
             successful_checks += 1
         else:
@@ -31,4 +41,5 @@ def generate_report():
     print("Uptime:", round(uptime, 2), "%")
 
 
-generate_report()
+if __name__ == "__main__":
+    generate_report()

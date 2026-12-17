@@ -1,32 +1,35 @@
 
-import json
+import sqlite3
+from database import get_connection
 from email_alert import send_alert
-
-HISTORY_FILE = "monitoring_history.json"
-INCIDENT_FILE = "incident_history.json"
 
 
 def detect_incidents():
 
-    # Read monitoring history
-    with open(HISTORY_FILE, "r") as file:
-        history = json.load(file)
+    connection = get_connection()
+    cursor = connection.cursor()
 
-    # Read existing incidents
-    try:
-        with open(INCIDENT_FILE, "r") as file:
-            saved_incidents = json.load(file)
+    # Read monitoring history from SQLite
+    cursor.execute("""
+        SELECT *
+        FROM monitoring_history
+        ORDER BY id ASC
+    """)
 
-    except FileNotFoundError:
-        saved_incidents = []
+    history = cursor.fetchall()
 
-    # Store existing incident IDs
+    # Read existing incidents from SQLite
+    cursor.execute("""
+        SELECT incident_id
+        FROM incidents
+    """)
+
     existing_ids = {
-        incident["incident_id"]
-        for incident in saved_incidents
+        row["incident_id"]
+        for row in cursor.fetchall()
     }
 
-    # Track the previous status of each website
+    # Track previous website status
     last_status = {}
 
     new_incidents = []
@@ -35,11 +38,9 @@ def detect_incidents():
 
         website = record["website"]
         current_status = record["status"]
-
         previous_status = last_status.get(website)
 
-        # Create an incident only when a website
-        # changes from UP to a failed status
+        # Detect a new failure
         if current_status != "UP":
 
             if previous_status is None or previous_status == "UP":
@@ -56,35 +57,47 @@ def detect_incidents():
                         "status": current_status,
                         "http_code": record["status_code"],
                         "response_time_ms": record["response_time_ms"],
-                        "timestamp": record["timestamp"],
-                        "recovered": False
+                        "timestamp": record["timestamp"]
                     }
 
-                    saved_incidents.append(incident)
-                    new_incidents.append(incident)
+                    cursor.execute("""
+                        INSERT INTO incidents
+                        (incident_id, website, status, http_code,
+                         response_time_ms, timestamp)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (
+                        incident["incident_id"],
+                        incident["website"],
+                        incident["status"],
+                        incident["http_code"],
+                        incident["response_time_ms"],
+                        incident["timestamp"]
+                    ))
 
+                    new_incidents.append(incident)
                     existing_ids.add(incident_id)
 
-                    # Send email only for a new incident
-                    send_alert(
-                        "OpsPulse: Website DOWN",
-                        f"""
-Website: {website}
-Status: {current_status}
-HTTP Code: {record['status_code']}
-Detected At: {record['timestamp']}
+        last_status[website] = current_status
+
+    # Save all new incidents
+    connection.commit()
+    connection.close()
+
+    # Send email alerts for new incidents
+    for incident in new_incidents:
+
+        send_alert(
+            "OpsPulse: Website DOWN",
+            f"""
+Website: {incident['website']}
+Status: {incident['status']}
+HTTP Code: {incident['http_code']}
+Detected At: {incident['timestamp']}
 
 OpsPulse detected a new website incident.
 Please investigate.
 """
-                    )
-
-        # Remember the latest status
-        last_status[website] = current_status
-
-    # Save incident history
-    with open(INCIDENT_FILE, "w") as file:
-        json.dump(saved_incidents, file, indent=4)
+        )
 
     print("===== OpsPulse Incident Report =====")
 

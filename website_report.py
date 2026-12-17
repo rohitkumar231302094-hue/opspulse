@@ -1,16 +1,27 @@
 
-import json
-
-HISTORY_FILE = "monitoring_history.json"
+from database import get_connection
 
 
 def generate_website_report():
-    with open(HISTORY_FILE, "r") as file:
-        history = json.load(file)
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    # Read monitoring records from SQLite
+    cursor.execute("""
+        SELECT website, status
+        FROM monitoring_history
+        ORDER BY id ASC
+    """)
+
+    history = cursor.fetchall()
+
+    connection.close()
 
     websites = {}
 
     for record in history:
+
         website = record["website"]
 
         if website not in websites:
@@ -29,8 +40,15 @@ def generate_website_report():
 
     print("===== OpsPulse Individual Website Report =====")
 
+    if not websites:
+        print("No monitoring records found.")
+        return
+
     for website, data in websites.items():
-        uptime = (data["successful"] / data["total"]) * 100
+
+        uptime = (
+            data["successful"] / data["total"]
+        ) * 100
 
         print("\nWebsite:", website)
         print("Total Checks:", data["total"])
@@ -39,4 +57,5 @@ def generate_website_report():
         print("Uptime:", round(uptime, 2), "%")
 
 
-generate_website_report()
+if __name__ == "__main__":
+    generate_website_report()
